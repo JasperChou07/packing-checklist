@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="description" content="别漏行李：左右滑动切换这趟出行，逐格打钩的行李清单，勾选自动保存在本机。">
+  <meta name="theme-color" content="#F8F1E3">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="别漏行李">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>别漏行李 · 出门清单</title>
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/app-icon-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/app-icon-192.png">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>🧳</text></svg>">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <!-- 主界面：一次出行的画面 -->
+    <section class="view home-view" id="homeView">
+      <header class="home-head">
+        <p class="eyebrow">出门前，一件都不落</p>
+        <h1>别漏行李</h1>
+        <p class="home-sub">左右滑动，切换这趟出行</p>
+      </header>
+
+      <div class="deck-wrap">
+        <div class="deck" id="deck"></div>
+        <button type="button" class="deck-nav prev" id="deckPrev" aria-label="上一趟">‹</button>
+        <button type="button" class="deck-nav next" id="deckNext" aria-label="下一趟">›</button>
+      </div>
+
+      <div class="dots" id="dots" aria-hidden="true"></div>
+      <p class="home-summary" id="homeSummary"></p>
+    </section>
+
+    <!-- 清单页 -->
+    <section class="view detail-view" id="detailView" hidden>
+      <header class="detail-head">
+        <button type="button" class="icon-btn" id="backBtn" aria-label="回到主界面">←</button>
+        <div class="detail-titles">
+          <p class="detail-kind" id="detailKind"></p>
+          <h2 id="detailDest"></h2>
+        </div>
+        <button type="button" class="icon-btn" id="moreBtn" aria-label="更多操作">⋯</button>
+      </header>
+
+      <div class="detail-progress" id="detailProgress">
+        <p class="detail-when" id="detailWhen" hidden></p>
+        <div class="detail-progress-text">
+          <p class="remain" id="detailRemain"></p>
+          <p class="meta" id="detailMeta"></p>
+        </div>
+        <div class="bar" role="progressbar" aria-label="打包进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="detailBar">
+          <i id="detailBarFill"></i>
+        </div>
+      </div>
+
+      <main class="zones" id="zoneList" aria-label="行李清单"></main>
+      <p class="footnote">勾选自动保存在这台设备</p>
+    </section>
+  </div>
+
+  <!-- 底部导航 -->
+  <nav class="tabbar" id="tabbar" aria-label="主导航">
+    <button type="button" class="tab is-active" id="tabTrips" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="3.2" y="7" width="17.6" height="13" rx="3" stroke="currentColor" stroke-width="1.7"/>
+        <path d="M9 7V5.4A1.4 1.4 0 0 1 10.4 4h3.2A1.4 1.4 0 0 1 15 5.4V7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+        <path d="M3.4 12.4h17.2" stroke="currentColor" stroke-width="1.5" opacity=".55"/>
+      </svg>
+      <span>行程</span>
+    </button>
+
+    <button type="button" class="tab-fab" id="tabAdd" aria-label="添加">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 5.5v13M5.5 12h13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </button>
+
+    <button type="button" class="tab" id="tabList">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M9.5 6.5h10M9.5 12h10M9.5 17.5h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+        <path d="M4.6 6.5l1.2 1.2 2-2.4M4.6 12l1.2 1.2 2-2.4M4.6 17.4l1.2 1.2 2-2.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>清单</span>
+    </button>
+  </nav>
+
+  <div class="backdrop" id="backdrop"></div>
+
+  <!-- 添加行李 -->
+  <form class="sheet" id="addSheet" autocomplete="off" novalidate>
+    <div class="grabber" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2>加一件行李</h2>
+      <button type="button" class="icon-btn" id="addClose" aria-label="关闭">×</button>
+    </div>
+    <div class="add-row">
+      <label class="field emoji-field">
+        <span class="field-label">图标</span>
+        <input id="itemEmoji" class="emoji-input" type="text" maxlength="8" placeholder="＋" autocomplete="off" aria-label="自定义图标，可以输入一个 emoji">
+      </label>
+      <label class="field name-field">
+        <span class="field-label">要带什么</span>
+        <input id="itemName" type="text" maxlength="24" placeholder="比如：保温杯、晕车药" enterkeyhint="done">
+      </label>
+    </div>
+    <p class="field-hint">图标不填会按名称自动配；想自己选，点键盘上的 emoji 键输入一个。</p>
+    <p class="field-label chips-label">放到哪一类</p>
+    <div class="chips" id="catChips" role="group" aria-label="选择分类"></div>
+    <label class="switch-row">
+      <span class="switch-copy">
+        <span class="switch-title">标记为必带</span>
+        <span class="switch-sub">必带没勾完，清单顶部会提醒</span>
+      </span>
+      <input type="checkbox" id="itemEssential" class="switch">
+      <span class="switch-ui" aria-hidden="true"></span>
+    </label>
+    <button type="submit" class="btn primary block">加入清单</button>
+  </form>
+
+  <!-- 编辑出行信息 -->
+  <form class="sheet" id="tripSheet" autocomplete="off" novalidate>
+    <div class="grabber" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2>这趟出行</h2>
+      <button type="button" class="icon-btn" id="tripClose" aria-label="关闭">×</button>
+    </div>
+    <label class="field">
+      <span class="field-label">目的地</span>
+      <input id="tripDest" type="text" maxlength="30" placeholder="比如：杭州 · 西湖" enterkeyhint="next">
+    </label>
+    <label class="field">
+      <span class="field-label">出发时间</span>
+      <input id="tripDepart" type="datetime-local">
+    </label>
+    <label class="field">
+      <span class="field-label">返程时间（选填）</span>
+      <input id="tripReturn" type="datetime-local">
+    </label>
+    <label class="field">
+      <span class="field-label">航班 / 车次（选填）</span>
+      <input id="tripTransport" type="text" maxlength="20" placeholder="比如：G1234、CA1858">
+    </label>
+    <button type="submit" class="btn primary block">保存出行信息</button>
+  </form>
+
+  <!-- 新建一趟旅行 -->
+  <form class="sheet" id="newSheet" autocomplete="off" novalidate>
+    <div class="grabber" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2>新建一趟旅行</h2>
+      <button type="button" class="icon-btn" id="newClose" aria-label="关闭">×</button>
+    </div>
+    <p class="field-label">选一种出行</p>
+    <div class="type-list" id="typeList" role="group" aria-label="出行类型"></div>
+    <label class="field new-dest-field">
+      <span class="field-label">目的地（可以先空着）</span>
+      <input id="newDest" type="text" maxlength="30" placeholder="比如：杭州 · 西湖">
+    </label>
+    <button type="submit" class="btn primary block">创建清单</button>
+  </form>
+
+  <!-- 清单页菜单 -->
+  <div class="sheet" id="menuSheet">
+    <div class="grabber" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2>这趟旅行</h2>
+      <button type="button" class="icon-btn" id="menuClose" aria-label="关闭">×</button>
+    </div>
+    <button type="button" class="menu-item" id="menuEditTrip">编辑出行信息</button>
+    <button type="button" class="menu-item" id="menuDuplicate">复制这趟清单</button>
+    <button type="button" class="menu-item" id="menuEditItems">整理条目</button>
+    <button type="button" class="menu-item" id="menuReset">清空勾选，重新打包</button>
+    <button type="button" class="menu-item" id="menuBackup">备份与恢复</button>
+    <button type="button" class="menu-item danger" id="menuDelete">删除这趟旅行</button>
+  </div>
+
+  <!-- 备份与恢复 -->
+  <div class="sheet" id="backupSheet">
+    <div class="grabber" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2>备份与恢复</h2>
+      <button type="button" class="icon-btn" id="backupClose" aria-label="关闭">×</button>
+    </div>
+    <p class="sheet-note">备份包含所有行程和勾选状态。数据只存在这台设备，换手机或清理浏览器前先导出一份。</p>
+    <button type="button" class="menu-item" id="exportBtn">导出备份文件</button>
+    <button type="button" class="menu-item" id="importBtn">从备份文件恢复</button>
+    <input type="file" id="backupFile" accept=".json,application/json" hidden>
+  </div>
+
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalText">
+      <h2 id="modalTitle">确认</h2>
+      <p id="modalText"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" id="modalCancel">先等等</button>
+        <button type="button" class="btn primary" id="modalOk">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button type="button" id="toastUndo" hidden>撤销</button>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
